@@ -175,7 +175,7 @@ DROP TABLE IF EXISTS `users`;
 CREATE TABLE `users` (
   `userid` int NOT NULL AUTO_INCREMENT,
   `username` varchar(50) NOT NULL,
-  `password` varchar(32) NOT NULL,
+  `password` varchar(255) NOT NULL,
   `nickname` varchar(30) DEFAULT NULL,
   `avatar` varchar(20) DEFAULT NULL,
   `role` varchar(10) NOT NULL DEFAULT 'user',

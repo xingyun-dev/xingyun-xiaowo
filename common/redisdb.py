@@ -1,3 +1,4 @@
+import os
 import redis
 from common.database import db
 from common.utility import model_list
@@ -8,7 +9,11 @@ from model.article import Article
 from datetime import datetime
 
 def redis_connect():
-    pool = redis.ConnectionPool(host='127.0.0.1', port=6379,decode_responses=True, db=0)
+    pool = redis.ConnectionPool(host=os.getenv('REDIS_HOST', '127.0.0.1'),
+                                port=int(os.getenv('REDIS_PORT', '6379')),
+                                password=os.getenv('REDIS_PASSWORD') or None,
+                                db=int(os.getenv('REDIS_DB', '0')),
+                                decode_responses=True)
     red = redis.Redis(connection_pool=pool)
     return red
 
@@ -31,16 +36,6 @@ def redis_connect():
 #         red.set(user['username'], user['password'])
 #
 
-
-
-def redis_mysql_hash():
-    red = redis_connect()
-    with (app.app_context()):
-        #查询users表的所有数据,将其从sqlalchemy的模型对象转换成JSON字符串
-        result = db.session.query(Users).all()
-    user_list = model_list(result)
-    for user in user_list:
-        red.hset('users_hash',user['username'],user['password'])
 
 
 def redis_article_zsort():
@@ -88,7 +83,6 @@ def redis_article_zsort():
 
 if __name__ == '__main__':
     # redis_mysql_string()
-    # redis_mysql_hash()
     redis_article_zsort()
 
 

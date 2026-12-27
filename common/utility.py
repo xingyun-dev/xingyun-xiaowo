@@ -73,7 +73,8 @@ from email.header import Header
 # 发送QQ邮箱验证码,参数为收件箱地址和随机生成的验证码
 def send_email(receiver, ecode):
     # 邮箱账号和发件者签名
-    sender = 'xxx <你的邮箱账号>'
+    smtp_user = os.getenv('SMTP_USER', '')
+    sender = smtp_user
     # 定义发送邮件的内容,支持HTML标签和CSS样式
     content = f"<br/>欢迎来到星云小窝，您的邮箱验证码为：<span style='color:red;font-size:20px;'>{ecode}</span>，请在4分钟内填写完成注册，如非本人操作，请忽略此邮件。"
     # 实例化邮件对象,并指定邮件的关键信息。
@@ -83,9 +84,9 @@ def send_email(receiver, ecode):
     message['From'] = sender  # 指定发件人信息
     message['To'] = receiver  # 指定收件人邮箱地址
 
-    smtpObj = SMTP_SSL('smtp.qq.com')  # 建立与QQ邮箱服务器的SSL连接
-    # 通过邮箱账号和获取到的授权码登录邮箱服务器
-    smtpObj.login('你的邮箱账号', '你的授权码')
+    smtpObj = SMTP_SSL(os.getenv('SMTP_HOST', 'smtp.qq.com'))  # 建立与邮箱服务器的SSL连接
+    # 通过邮箱账号和授权码登录邮箱服务器(均来自环境变量)
+    smtpObj.login(smtp_user, os.getenv('SMTP_PASSWORD', ''))
     # 指定发件人、收件人和邮件内容
     smtpObj.sendmail(sender, receiver, str(message))
     smtpObj.quit()
@@ -93,8 +94,9 @@ def send_email(receiver, ecode):
 
 # 生成6位随机字符串作为邮箱验证码
 def gen_email_code():
-    str = random.sample(string.ascii_letters + string.digits, 6)
-    return ''.join(str)
+    import secrets
+    alphabet = string.ascii_letters + string.digits
+    return ''.join(secrets.choice(alphabet) for _ in range(6))
 
 
 # 单个模型类转标准的python字典列表

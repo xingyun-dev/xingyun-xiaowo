@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.idea/
+.vscode/
+.venv/
+venv/
+.env
+*.log
+.DS_Store
+Thumbs.db
+resource/upload/*
+!resource/upload/.gitkeep
+resource/download/*.png
+# 真实数据导出文件不得入库(仅保留 schema.sql)
+*.sql
+!schema.sql

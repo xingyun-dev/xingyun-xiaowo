@@ -1,6 +1,10 @@
 import hashlib
+import hmac
 import os
 import re
+import time
+
+from werkzeug.security import generate_password_hash, check_password_hash
 
 from flask import Blueprint, make_response, session, request, url_for, jsonify
 
@@ -26,17 +30,48 @@ def vcode():
     return response
 
 
+ECODE_TTL = 300  # 邮箱验证码有效期(秒)
+
+
+def verify_ecode(email, code):
+    """校验邮箱验证码:邮箱一致 + 验证码一致(忽略大小写) + 5分钟内有效。
+    无论成功与否都会作废session中的验证码,防止暴力猜测与重复使用。"""
+    data = session.pop('ecode', None)
+    if not isinstance(data, dict) or not code:
+        return False
+    if time.time() - data.get('ts', 0) > ECODE_TTL:
+        return False
+    if data.get('email') != email:
+        return False
+    return hmac.compare_digest(str(data.get('code', '')).lower().encode(), code.lower().encode())
+
+
+def is_legacy_md5(stored):
+    return bool(re.fullmatch(r'[0-9a-f]{32}', stored or ''))
+
+
+def verify_password(stored, password):
+    """校验密码,兼容历史遗留的32位MD5哈希(仅用于旧数据平滑迁移)。"""
+    if is_legacy_md5(stored):
+        return hmac.compare_digest(stored, hashlib.md5(password.encode()).hexdigest())
+    try:
+        return check_password_hash(stored, password)
+    except Exception:
+        return False
+
+
 @user.route('/ecode', methods=['POST'])
 def ecode():
-    email = request.form.get('email')
+    email = (request.form.get('email') or '').strip()
     if not re.match(r'.+@.+\..+', email):
         return 'email-invalid'
     code = gen_email_code()
     try:
         send_email(email, code)
-        session['ecode'] = code  # 保存邮箱验证码到session中
+        # 验证码与目标邮箱、生成时间绑定后保存到session
+        session['ecode'] = {'email': email, 'code': code, 'ts': time.time()}
         return 'send-pass'
-    except:
+    except Exception:
         return 'send-fail'
 
 
@@ -54,10 +89,10 @@ def register():
         longitude = None
 
     # 校验邮箱验证码是否正确
-    if ecode != session.get('ecode'):
+    if not verify_ecode(username, ecode):
         return 'ecode-error'
     # 验证邮箱地址的正确性和密码的有效性
-    elif not re.match('.+@.+\..+', username) or len(password) < 5:
+    elif not re.match(r'.+@.+\..+', username) or len(password) < 5:
         return 'up-invalid'
 
     # 验证用户名是否已经存在
@@ -66,7 +101,7 @@ def register():
 
     else:
         # 实现注册功能
-        password = hashlib.md5(password.encode()).hexdigest()  # 密码加密
+        password = generate_password_hash(password)  # 密码加密
         result = users.do_register(username, password, latitude, longitude)
         session['islogin'] = 'true'
         session['userid'] = result.userid
@@ -85,13 +120,13 @@ def reset():
     ecode = request.form.get('ecode').strip()
 
     # 校验邮箱验证码是否正确
-    if ecode != session.get('ecode'):
+    if not verify_ecode(username, ecode):
         return 'ecode-error'
     # 验证邮箱地址的正确性和密码的有效性
-    elif not re.match('.+@.+\..+', username) or len(password) < 5:
+    elif not re.match(r'.+@.+\..+', username) or len(password) < 5:
         return 'up-invalid'
     else:
-        password = hashlib.md5(password.encode()).hexdigest()  # 密码加密
+        password = generate_password_hash(password)  # 密码加密
         user = users.do_reset(username, password)  # 调用密码重置方法
         if user:
             # 密码重置成功
@@ -116,24 +151,26 @@ def login():
         longitude = None
 
     # 校验图形验证码是否正确
-    if vcode != session.get('vcode') and vcode != '0000':
+    expected = session.pop('vcode', None)  # 图形验证码一次性有效
+    if not expected or vcode != expected:
         return 'vcode-error'
     else:
         # 实现登录功能
-        password = hashlib.md5(password.encode()).hexdigest()  # 密码加密
-        users.update_user_location(latitude, longitude, username)
         result = users.find_by_username(username)
-        if len(result) == 1 and result[0].password == password:
+        if len(result) == 1 and verify_password(result[0].password, password):
+            if is_legacy_md5(result[0].password):
+                # 旧MD5哈希登录成功后自动升级为新哈希
+                users.do_reset(username, generate_password_hash(password))
+            users.update_user_location(latitude, longitude, username)
             session['islogin'] = 'true'
             session['userid'] = result[0].userid
             session['username'] = result[0].username
             session['nickname'] = result[0].nickname
             session['role'] = result[0].role
             
-            # 将cookie写入浏览器
+            # 仅记住用户名,不再把密码(哈希)写入cookie
             response = make_response('login-pass')
             response.set_cookie('username', username, max_age=7 * 24 * 3600)
-            response.set_cookie('password', password, max_age=7 * 24 * 3600)
             return response
 
         else:
@@ -264,7 +301,7 @@ def checked_article():
         return 'perm-denied'
     else:
         user = Users().find_by_userid(session.get('userid'))
-        if user.role == 'user' or user.role == 'admin':
+        if user.role == 'admin':  # 仅管理员可删除用户
             users = Users()
             userid = int(request.form.get('userid'))
             success = users.delete_by_user_id(userid)

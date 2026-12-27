@@ -10,19 +10,8 @@ def before():
     if url in pass_list or url.endswith('.js') or url.endswith('.css') or url.endswith('.jpg'):
         pass
 
-    if session.get('islogin') is None:
-        username = request.cookies.get('username')
-        password = request.cookies.get('password')
-        if username is not None and password is not None:
-            users = Users()
-            result = users.find_by_username(username)
-            if len(result) == 1 and result[0].password == password:
-                session['islogin'] = 'true'
-                session['userid'] = result[0].userid
-                session['username'] = result[0].username
-                session['nickname'] = result[0].nickname
-                session['role'] = result[0].role
-                session['avatar'] = result[0].avatar
+    # 安全修复:已移除"凭 cookie 中的密码哈希自动登录"逻辑(哈希泄露即等于密码泄露)
+    pass
 
 #     # if __name__ == "__main__":
 

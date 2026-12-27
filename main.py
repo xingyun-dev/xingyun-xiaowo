@@ -5,10 +5,18 @@ from flask import Flask, session, Blueprint, render_template, jsonify
 from flask.globals import request
 from common.database import init_db
 
+try:  # 可选:从 .env 加载环境变量
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
 app = Flask(__name__, static_url_path="/", static_folder="resource", template_folder="template")
-app.config['SECRET_KEY'] = '***REDACTED***'
-# app.config['SECRET_KEY'] = os.urandom(24)
-app.config['SQLALCHEMY_DATABASE_URI'] = 'mysql+pymysql://数据库的账号:密码@localhost:3306/数据库名?charset=utf8mb4'
+# 敏感配置全部来自环境变量(可写在 .env 中);未设置 SECRET_KEY 时每次启动随机生成(重启后登录态失效)
+app.config['SECRET_KEY'] = os.getenv('SECRET_KEY') or os.urandom(24).hex()
+app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv(
+    'SQLALCHEMY_DATABASE_URI',
+    'mysql+pymysql://user:password@localhost:3306/dbname?charset=utf8mb4')
 UPLOAD_FOLDER = './resource/upload/'  # 替换为实际路径
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 # 实例化db对象
